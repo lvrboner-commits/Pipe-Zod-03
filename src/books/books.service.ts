@@ -1,57 +1,115 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { Book, books } from './books.data.js';
- 
+﻿import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+
 @Injectable()
 export class BooksService {
-  private items: Book[] = [...books];
-  private nextId = 11;
- 
-  findAll(category: string | undefined, page: number, limit: number) {
-    const filtered = category
-      ? this.items.filter((b) => b.category === category)
-      : this.items;
-    const start = (page - 1) * limit;
+  constructor(private readonly prisma: PrismaService) {}
+
+  async findAll(params?: {
+    title?: string;
+    author?: string;
+    category?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    const page = params?.page ?? 1;
+    const limit = params?.limit ?? 10;
+    const where: Prisma.BookWhereInput = {};
+
+    if (params?.title) where.title = { contains: params.title };
+    if (params?.author) where.author = { contains: params.author };
+    if (params?.category) where.category = params.category;
+
+    const [data, total] = await Promise.all([
+      this.prisma.book.findMany({
+        where,
+        orderBy: { id: 'asc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.book.count({ where }),
+    ]);
+
     return {
-      data: filtered.slice(start, start + limit),
+      data,
       meta: {
         page,
         limit,
-        total: filtered.length,
-        totalPages: Math.ceil(filtered.length / limit),
+        total,
+        totalPages: Math.ceil(total / limit),
       },
     };
   }
- 
-  search(keyword: string) {
-    const k = keyword.toLowerCase();
-    return this.items.filter((b) => {
-      const text = `${b.title} ${b.author}`.toLowerCase();
-      return text.includes(k);
+
+  async search(q: string) {
+    return this.prisma.book.findMany({
+      where: {
+        OR: [
+          { title: { contains: q } },
+          { author: { contains: q } },
+          { category: { contains: q } },
+        ],
+      },
+      orderBy: { id: 'asc' },
     });
   }
- 
-  findOne(id: number): Book {
-    const book = this.items.find((b) => b.id === id);
-    if (!book) {
-      throw new NotFoundException(`ไม่พบหนังสือรหัส ${id}`);
+
+  async findOne(id: number) {
+    const found = await this.prisma.book.findUnique({ where: { id } });
+    if (!found) {
+      throw new NotFoundException(`ไม่พบข้อมูลหนังสือรหัส ${id}`);
     }
-    return book;
+    return found;
   }
- 
-  create(input: Omit<Book, 'id'>): Book {
-    const book: Book = { id: this.nextId++, ...input };
-    this.items.push(book);
-    return book;
+
+  async create(input: Prisma.BookCreateInput) {
+    try {
+      return await this.prisma.book.create({ data: input });
+    } catch (error) {
+      this.handlePrismaError(error);
+    }
   }
- 
-  update(id: number, changes: Partial<Omit<Book, 'id'>>): Book {
-    const book = this.findOne(id);
-    Object.assign(book, changes);
-    return book;
+
+  async update(id: number, changes: Prisma.BookUpdateInput) {
+    await this.findOne(id);
+    try {
+      return await this.prisma.book.update({
+        where: { id },
+        data: changes,
+      });
+    } catch (error) {
+      this.handlePrismaError(error);
+    }
   }
- 
-  remove(id: number): void {
-    const book = this.findOne(id);
-    this.items.splice(this.items.indexOf(book), 1);
+
+  async remove(id: number): Promise<void> {
+    try {
+      await this.prisma.book.delete({ where: { id } });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2025'
+      ) {
+        throw new NotFoundException(`ไม่พบข้อมูลหนังสือรหัส ${id}`);
+      }
+      throw error;
+    }
+  }
+
+  private handlePrismaError(error: unknown): never {
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      if (error.code === 'P2002') {
+        throw new ConflictException('ข้อมูลซ้ำในระบบ');
+      }
+      if (error.code === 'P2025') {
+        throw new NotFoundException('ไม่พบข้อมูลหนังสือที่ต้องการ');
+      }
+    }
+    throw error;
   }
 }

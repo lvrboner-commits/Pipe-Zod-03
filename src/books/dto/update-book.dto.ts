@@ -1,4 +1,5 @@
 export class UpdateBookDto {
+  [x: string]: any;
   title?: string;
   author?: string;
   category?: string;

@@ -1,14 +1,14 @@
-import {   // ตรวจรับข้อมูลด้วย Pipe, แล้วส่งต่อให้ BooksService ทำงานต่อ
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Delete,
-  Param,
-  Query,
+import {
   Body,
-  ParseIntPipe,
+  Controller,
+  Delete,
+  Get,
   HttpCode,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Query,
 } from '@nestjs/common';
 import { BooksService } from './books.service.js';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe.js';
@@ -22,48 +22,58 @@ import {
   type QueryBooksDto,
   type SearchBooksDto,
 } from './schemas/book.schema.js';
-
+import * as bookingSchema from '../bookings/schemas/booking.schema.js';
+import { CreateBookingSchema } from '../bookings/schemas/booking.schema.js';
+// Controller สำหรับจัดการเส้นทาง (routes) ของหนังสือ
 @Controller({ path: 'books', version: '1' })
 export class BooksController {
   constructor(private readonly booksService: BooksService) {}
 
   @Get()
   findAll(
-    @Query(new ZodValidationPipe(QueryBooksSchema as any)) query: QueryBooksDto,
+    @Query(new ZodValidationPipe(bookingSchema.QueryBookingsSchema))
+    query: bookingSchema.QueryBookingsDto, // ตรวจสอบความถูกต้องของ query parameters
   ) {
-    return this.booksService.findAll(query.category, query.page, query.limit);
+    return this.booksService.findAll(query);
   }
 
+  // เส้นทางสำหรับค้นหาหนังสือโดยใช้คำค้นหา (search query)
   @Get('search')
   search(
-    @Query(new ZodValidationPipe(SearchBooksSchema as any)) query: SearchBooksDto,
+    @Query(new ZodValidationPipe(bookingSchema.SearchBookingsSchema))
+    query: bookingSchema.SearchBookingsDto,
   ) {
-    return { data: this.booksService.search(query.q) };
+    return this.booksService.search(query.q);
   }
 
+  // เส้นทางสำหรับดึงข้อมูลหนังสือตาม ID
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.booksService.findOne(id);
   }
 
+  // เส้นทางสำหรับสร้างหนังสือใหม่
   @Post()
   create(
-    @Body(new ZodValidationPipe(CreateBookSchema as any)) dto: CreateBookDto,
+    @Body(new ZodValidationPipe(CreateBookingSchema))
+    dto: CreateBookDto,
   ) {
     return this.booksService.create(dto);
   }
 
+  // เส้นทางสำหรับอัปเดตข้อมูลหนังสือตาม ID
   @Patch(':id')
   update(
     @Param('id', ParseIntPipe) id: number,
-    @Body(new ZodValidationPipe(UpdateBookSchema as any)) dto: UpdateBookDto,
+    @Body() dto: UpdateBookDto,
   ) {
     return this.booksService.update(id, dto);
   }
 
+  // เส้นทางสำหรับลบหนังสือตาม ID
   @Delete(':id')
   @HttpCode(204)
-  remove(@Param('id', ParseIntPipe) id: number): void {
-    this.booksService.remove(id);
+  async remove(@Param('id', ParseIntPipe) id: number): Promise<void> {
+    await this.booksService.remove(id);
   }
 }

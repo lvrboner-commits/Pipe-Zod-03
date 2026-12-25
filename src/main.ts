@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import 'reflect-metadata';
 import { VersioningType } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -11,3 +12,4 @@ async function bootstrap() {
   await app.listen(3000);
 }
 bootstrap();
+// จุดเริ่มต้นแอปโหลด .env เปิดการใช้งาน
